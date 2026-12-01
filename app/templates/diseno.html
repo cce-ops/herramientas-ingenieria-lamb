@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}Diseño de Producto — PDS, AMFE, Ishikawa, QFD{% endblock %}
+{% block header_title %}🛠️ Diseño de Producto{% endblock %}
+{% block header_sub %}PDS, AMFE, Diagrama Ishikawa y Casa de la Calidad (QFD){% endblock %}
+{% block content %}
+<div class="row">
+  <div class="col" style="flex:1 1 auto">
+    <a href="/tools?session={{ session_token }}" class="btn btn-sm" style="text-decoration:none">← Volver a herramientas</a>
+  </div>
+</div>
+
+<div class="tabs">
+  <button class="tab active" onclick="app.sub('pds')" id="tab-pds">📋 PDS</button>
+  <button class="tab" onclick="app.sub('amfe')" id="tab-amfe">⚠️ AMFE</button>
+  <button class="tab" onclick="app.sub('ishikawa')" id="tab-ishikawa">🐟 Ishikawa</button>
+  <button class="tab" onclick="app.sub('qfd')" id="tab-qfd">🏠 QFD</button>
+</div>
+
+<!-- PDS -->
+<div id="sub-pds">
+  <div class="card">
+    <div style="font-size:13px;font-weight:700;margin-bottom:8px">Especificaciones de Diseño de Producto</div>
+    <textarea id="pds-texto" rows="6" placeholder="Describe el producto o servicio..."></textarea>
+    <button class="btn pri" onclick="app.calcDiseno('pds')">Analizar requisitos</button>
+    <div id="res-pds" class="result-note">—</div>
+  </div>
+</div>
+
+<!-- AMFE -->
+<div id="sub-amfe" class="hidden">
+  <div class="card">
+    <div style="font-size:13px;font-weight:700;margin-bottom:8px">Análisis Modal de Fallos y Efectos (AMFE)</div>
+    <table>
+      <thead>
+        <tr><th>Componente</th><th>Modo de fallo</th><th>Severidad (S)</th><th>Ocurrencia (O)</th><th>Detección (D)</th></tr>
+      </thead>
+      <tbody id="filas-amfe">
+        <tr><td><input placeholder="Bisagra"></td><td><input placeholder="Rotura"></td><td><input type="number" value="7"></td><td><input type="number" value="4"></td><td><input type="number" value="6"></td></tr>
+        <tr><td><input placeholder="Tornillo"></td><td><input placeholder="Aflojamiento"></td><td><input type="number" value="8"></td><td><input type="number" value="5"></td><td><input type="number" value="6"></td></tr>
+      </tbody>
+    </table>
+    <button class="btn btn-sm" onclick="app.addFilaAMFE()">+ Añadir fila</button>
+    <button class="btn pri" onclick="app.calcDiseno('amfe')">Calcular NPR</button>
+    <div id="res-amfe" class="result-note">—</div>
+  </div>
+</div>
+
+<!-- Ishikawa -->
+<div id="sub-ishikawa" class="hidden">
+  <div class="card">
+    <div style="font-size:13px;font-weight:700;margin-bottom:8px">Diagrama de Ishikawa (Causa-Efecto)</div>
+    <label>Problema o efecto a analizar</label>
+    <input type="text" id="ishikawa-problema" placeholder="Ej. Baja calidad en la línea 2" />
+    <button class="btn pri" onclick="app.calcDiseno('ishikawa')">Generar categorías</button>
+    <div id="res-ishikawa" class="result-note">—</div>
+  </div>
+</div>
+
+<!-- QFD -->
+<div id="sub-qfd" class="hidden">
+  <div class="card">
+    <div style="font-size:13px;font-weight:700;margin-bottom:8px">Casa de la Calidad (QFD)</div>
+    <label>Requisitos (uno por línea: Nombre,Importancia)</label>
+    <textarea id="qfd-requisitos" rows="4" placeholder="Resistencia,5
+Peso,8"></textarea>
+    <label>Técnicas de diseño (una por línea)</label>
+    <textarea id="qfd-tecnicas" rows="4" placeholder="Acero
+Aluminio
+Compuesto"></textarea>
+    <button class="btn pri" onclick="app.calcDiseno('qfd')">Calcular puntuaciones</button>
+    <div id="res-qfd" class="result-note">—</div>
+  </div>
+</div>
+
+<script src="/static/diseno.js"></script>
+<script>
+  window.sessionToken = {{ session_token|tojson }};
+</script>
+{% endblock %}

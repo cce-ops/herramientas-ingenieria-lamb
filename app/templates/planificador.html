@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}Planificador — PERT/CPM y Zaderenko{% endblock %}
+{% block header_title %}📊 Planificador de Proyectos{% endblock %}
+{% block header_sub %}Camino crítico, Gantt y matriz de Zaderenko{% endblock %}
+{% block content %}
+<div class="row">
+  <div class="col" style="flex:1 1 auto">
+    <a href="/tools?session={{ session_token }}" class="btn btn-sm" style="text-decoration:none">← Volver a herramientas</a>
+  </div>
+</div>
+
+<div class="tabs">
+  <button class="tab active" onclick="app.modo('basico')" id="tab-basico">🟢 Modo Básico (PERT/CPM)</button>
+  <button class="tab" onclick="app.modo('avanzado')" id="tab-avanzado">🔵 Modo Avanzado (Zaderenko)</button>
+</div>
+
+<div id="panel-basico">
+  <div class="card">
+    <div style="font-size:13px;font-weight:700;margin-bottom:8px">1. Tareas (una por línea)</div>
+    <textarea id="tareas-basico" rows="8" placeholder="A,3,
+B,4,precede a A
+D,2,precede a B
+F,3,precede a D"></textarea>
+    <div class="hint">Formato: ID,Duración,Predecesores (opcional, separados por coma). Ejemplo: A,3, ; B,4,A ; D,2,B</div>
+    <label>Fecha de inicio del proyecto</label>
+    <input type="date" id="fecha-inicio" />
+    <button class="btn pri" onclick="app.calcPlanificador('basico')">Calcular camino crítico</button>
+    <button class="btn btn-sm" onclick="app.limpiarPlanificador()">Limpiar</button>
+    <div id="msgPlan" class="small" style="margin-top:6px"></div>
+  </div>
+  <div class="card" id="resultado-plan-basic">
+    <div style="font-size:13px;font-weight:700;margin-bottom:8px">2. Resultado</div>
+    <div id="resumen-plan-basic" class="small"></div>
+    <div id="tabla-plan-basic" class="result-note">—</div>
+    <canvas id="gantt-basico" style="margin-top:10px"></canvas>
+  </div>
+</div>
+
+<div id="panel-avanzado" class="hidden">
+  <div class="card">
+    <div style="font-size:13px;font-weight:700;margin-bottom:8px">1. Actividades con nodos sucesos (una por línea)</div>
+    <textarea id="actividades-avanzado" rows="8" placeholder="A,1,2,4
+B,2,2,3
+C,3,1,3
+D,4,3,4"></textarea>
+    <div class="hint">Formato: ID,Duración,NodoInicio,NodoFin. La matriz se rellena con las duraciones entre nodos.</div>
+    <button class="btn pri" onclick="app.calcPlanificador('avanzado')">Calcular matriz de Zaderenko</button>
+    <button class="btn btn-sm" onclick="app.limpiarPlanificador()">Limpiar</button>
+    <div id="msgPlanZad" class="small" style="margin-top:6px"></div>
+  </div>
+  <div class="card" id="resultado-plan-zad">
+    <div style="font-size:13px;font-weight:700;margin-bottom:8px">2. Matriz de Zaderenko</div>
+    <div id="tabla-plan-zad" class="result-note">—</div>
+    <div style="margin-top:8px"><strong>Duración del proyecto:</strong> <span id="duracion-zad" class="ok">—</span></div>
+  </div>
+</div>
+
+<script src="/static/planificador.js"></script>
+<script>
+  window.sessionToken = {{ session_token|tojson }};
+</script>
+{% endblock %}
