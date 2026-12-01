@@ -20,6 +20,51 @@ import networkx as nx
 import numpy as np
 import numpy_financial as npf
 
+try:
+    from scipy import stats as _stats
+except Exception:  # pragma: no cover
+    _stats = None
+
+# Días laborables lunes a viernes (sin festivos), como en el original.
+try:
+    from pandas.tseries.offsets import CustomBusinessDay as _CBD
+    _DIAS_LABORABLES = _CBD(weekmask="Mon Tue Wed Thu Fri")
+except Exception:  # pragma: no cover
+    _DIAS_LABORABLES = None
+
+_DIAS_ES = {"Mon": "lun", "Tue": "mar", "Wed": "mié", "Thu": "jue",
+            "Fri": "vie", "Sat": "sáb", "Sun": "dom"}
+
+
+def _fecha_laborable(inicio: _dt.date, valor: float) -> str:
+    """Fecha = inicio + N días laborables; devuelve 'ddd dd/mm'."""
+    if _DIAS_LABORABLES is None:
+        f = inicio + _dt.timedelta(days=int(round(valor)))
+        return f"{_DIAS_ES.get(f.strftime('%a'), '')} {f.strftime('%d/%m')}"
+    f = inicio + int(round(valor)) * _DIAS_LABORABLES
+    return f"{_DIAS_ES.get(f.strftime('%a'), '')} {f.strftime('%d/%m')}"
+
+
+def _r(valor: float, n: int = 2) -> float:
+    """Redondeo seguro (None -> 0.0)."""
+    if valor is None:
+        return 0.0
+    return round(float(valor), n)
+
+
+def _fmt_num(valor: float) -> str:
+    valor = float(valor)
+    if abs(valor - round(valor)) < 1e-9:
+        return str(int(round(valor)))
+    return f"{valor:.3f}".rstrip("0").rstrip(".")
+
+
+def _normal_cdf(x: float) -> float:
+    """Φ(x): CDF de la normal estándar."""
+    if _stats is not None:
+        return float(_stats.norm.cdf(x))
+    return 0.5 * (1.0 + math.erf(x / math.sqrt(2.0)))
+
 # ---------------------------------------------------------------------------
 # Utilidades numéricas
 # ---------------------------------------------------------------------------
@@ -106,28 +151,132 @@ def calcular_viabilidad(inversion_inicial: float, tasa_descuento: float,
 # 2. PLANIFICADOR — MODO BÁSICO (PERT/CPM, AON)
 # ===========================================================================
 
+def _aon_to_aoa(grafo_aon, duraciones: dict) -> tuple:
+    """Convierte un grafo AON (actividades como nodos) a AOA (PERT: actividades
+    como aristas). Portado del repo original ``views/planificador.py``.
+
+    - Todas las actividades sin predecesores parten del mismo suceso inicial (1).
+    - Cada actividad termina en un suceso propio.
+    - Si una actividad tiene varios predecesores, se enlaza al que termina más
+      tarde y se añaden actividades ficticias desde los demás.
+    - Si hay varias actividades finales, se unen con ficticias al suceso final.
+
+    Devuelve (grafo_aoa, mapping). El grafo AOA tiene como nodos los sucesos y
+    como aristas las actividades, con atributos ``act``, ``te`` (duración) y
+    ``ficticia`` (bool).
+    """
+    orden = list(nx.topological_sort(grafo_aon))
+    pos_orden = {act: i for i, act in enumerate(orden)}
+
+    early = {}
+    for act in orden:
+        preds = list(grafo_aon.predecessors(act))
+        early[act] = max(
+            (early[p] + duraciones.get(p, 0) for p in preds), default=0.0
+        )
+
+    actividades = sorted(
+        orden, key=lambda a: (early[a], duraciones.get(a, 0), pos_orden[a])
+    )
+
+    grafo_aoa = nx.DiGraph()
+    suceso_inicial = 1
+    siguiente_suceso = 2
+    fin_actividad = {}
+
+    for act in actividades:
+        preds = list(grafo_aon.predecessors(act))
+        if not preds:
+            i = suceso_inicial
+        elif len(preds) == 1:
+            i = fin_actividad[preds[0]]
+        else:
+            dominante = max(
+                preds,
+                key=lambda p: (
+                    fin_actividad[p],
+                    early[p] + duraciones.get(p, 0),
+                    duraciones.get(p, 0),
+                ),
+            )
+            i = fin_actividad[dominante]
+
+        j = siguiente_suceso
+        siguiente_suceso += 1
+        fin_actividad[act] = j
+        grafo_aoa.add_edge(i, j, act=act, te=duraciones[act], dur=duraciones[act], ficticia=False)
+
+        if len(preds) > 1:
+            for p in preds:
+                if p == dominante:
+                    continue
+                fi = fin_actividad[p]
+                if fi != i and not grafo_aoa.has_edge(fi, i):
+                    grafo_aoa.add_edge(
+                        fi, i, act=f"Fict_{p}", te=0, dur=0, ficticia=True
+                    )
+
+    terminales = [a for a in orden if grafo_aon.out_degree(a) == 0]
+    if len(terminales) > 1:
+        final = max(
+            terminales,
+            key=lambda a: (early[a] + duraciones.get(a, 0), fin_actividad[a]),
+        )
+        nodo_final = fin_actividad[final]
+        if any(fin_actividad[a] > nodo_final for a in terminales):
+            nodo_final = siguiente_suceso
+            siguiente_suceso += 1
+            grafo_aoa.add_node(nodo_final)
+            for a in terminales:
+                fi = fin_actividad[a]
+                if fi != nodo_final:
+                    grafo_aoa.add_edge(fi, nodo_final, act=f"Fict_{a}", te=0, dur=0, ficticia=True)
+        else:
+            for a in terminales:
+                if a == final:
+                    continue
+                fi = fin_actividad[a]
+                if fi != nodo_final:
+                    grafo_aoa.add_edge(fi, nodo_final, act=f"Fict_{a}", te=0, dur=0, ficticia=True)
+
+    return grafo_aoa, {n: n for n in grafo_aoa.nodes()}
+
+
 def calcular_planificador_basico(
-    tareas: list[dict[str, Any]], fecha_inicio: _dt.date
+    tareas: list[dict[str, Any]], fecha_inicio: _dt.date, usar_pert: bool = False
 ) -> dict[str, Any]:
     """Calcula el camino crítico (PERT/CPM, red AON) para una lista de tareas.
 
     Cada tarea es un dict con claves:
         id, nombre (o tarea), duracion, predecesores (lista o string separada por comas)
+    Si usar_pert=True, se esperan las claves t_opt, t_prob, t_pes y se calcula:
+        te = (to + 4*tm + tp) / 6 ; var = ((tp - to) / 6) ** 2
 
-    Devuelve dict con duracion_total, tabla (lista de dict con ES, EF, LS, LF,
-    holgura, critica), y datos de Gantt.
+    Devuelve dict con duracion_total, tabla, Gantt, grafo AOA y todas las tablas
+    adicionales (holgura, tiempos esperados, calendario, probabilidad).
     """
     # Construir grafo dirigido
     G = nx.DiGraph()
     duraciones = {}
     nombres = {}
+    tiempos_pert = {}  # id -> {to, tm, tp, te, var}
 
     for t in tareas:
         tid = str(t.get("id") or t.get("tarea") or t.get("nombre"))
-        dur = float(t.get("duracion", t.get("Duración", 0)))
         nombre = str(t.get("nombre") or t.get("tarea") or tid)
-        duraciones[tid] = dur
         nombres[tid] = nombre
+        if usar_pert:
+            to = float(t.get("t_opt", 0) or 0)
+            tm = float(t.get("t_prob", 0) or 0)
+            tp = float(t.get("t_pes", 0) or 0)
+            te = (to + 4 * tm + tp) / 6.0
+            var = ((tp - to) / 6.0) ** 2
+            duraciones[tid] = te
+            tiempos_pert[tid] = {"to": to, "tm": tm, "tp": tp, "te": te, "var": var}
+        else:
+            dur = float(t.get("duracion", t.get("Duración", 0)) or 0)
+            duraciones[tid] = dur
+            tiempos_pert[tid] = {"to": dur, "tm": dur, "tp": dur, "te": dur, "var": 0.0}
         G.add_node(tid)
 
     for t in tareas:
@@ -180,6 +329,10 @@ def calcular_planificador_basico(
             lf[tid] = min(ls[s] for s in G.successors(tid))
         ls[tid] = lf[tid] - duraciones[tid]
 
+    # Camino crítico (LS - ES = 0) y varianza del proyecto
+    criticos = [n for n in orden if abs(ls[n] - es[n]) < 1e-5]
+    var_proy = sum(tiempos_pert[n]["var"] for n in criticos)
+
     # Tabla
     tabla = []
     for tid in orden:
@@ -212,11 +365,138 @@ def calcular_planificador_basico(
         r["fecha_inicio"] = (fecha_inicio_dt + _dt.timedelta(days=r["ES"])).date().isoformat()
         r["fecha_fin"] = (fecha_inicio_dt + _dt.timedelta(days=r["EF"])).date().isoformat()
 
+    # --- Grafo AOA para el diagrama PERT estilo apuntes/Streamlit ---
+    grafo_aoa, _ = _aon_to_aoa(G.copy(), duraciones)
+    nodos_aoa = list(nx.topological_sort(grafo_aoa))
+    t_early = {n: 0.0 for n in nodos_aoa}
+    for n in nodos_aoa:
+        for p in grafo_aoa.predecessors(n):
+            t_early[n] = max(t_early[n], t_early[p] + grafo_aoa[p][n].get("te", 0.0))
+    t_last = {}
+    for n in nodos_aoa:
+        t_last[n] = t_early[n] if grafo_aoa.out_degree(n) == 0 else float("inf")
+    for n in reversed(nodos_aoa):
+        sucesores = list(grafo_aoa.successors(n))
+        if sucesores:
+            t_last[n] = min(t_last[s] - grafo_aoa[n][s].get("te", 0.0) for s in sucesores)
+
+    aristas_aoa = []
+    for u, v, datos in grafo_aoa.edges(data=True):
+        act = datos.get("act", "")
+        if act.startswith("Fict_"):
+            act = act.split("_", 1)[1] + "'"  # Fict_D -> D'
+        critica = (
+            abs(t_early[u] + datos.get("te", 0.0) - t_early[v]) < 1e-5
+            and abs(t_last[v] - t_early[v]) < 1e-5
+        )
+        aristas_aoa.append({
+            "u": u, "v": v, "act": act,
+            "dur": datos.get("te", 0.0),
+            "ficticia": datos.get("ficticia", False),
+            "critica": critica,
+        })
+
+    # --- Tabla de holgura AOA (estilo apuntes) ---
+    tabla_holgura = []
+    for a in aristas_aoa:
+        u, v = a["u"], a["v"]
+        dij = a["dur"]
+        ti, tj = t_early[u], t_early[v]
+        tis, tjs = t_last[u], t_last[v]
+        htij = tjs - ti - dij
+        tabla_holgura.append({
+            "Actividad": f"{u}-{v}", "Nombre": a["act"], "dij": _r(dij),
+            "ti": _r(ti), "tj": _r(tj), "t*i": _r(tis), "t*j": _r(tjs),
+            "Hi": _r(tis - ti), "Hj": _r(tjs - tj), "HTij": _r(htij),
+            "CC": "CC" if abs(htij) < 1e-5 else "-",
+        })
+    tabla_holgura.sort(key=lambda f: (f["ti"], f["Nombre"]))
+
+    # --- Tiempos esperados y varianzas PERT ---
+    tabla_pert = []
+    for n in orden:
+        tp = tiempos_pert[n]
+        tabla_pert.append({
+            "Actividad": n,
+            "tm": tp["tm"], "to": tp["to"], "tp": tp["tp"],
+            "te": tp["te"], "var": tp["var"],
+        })
+    sigma_proy = math.sqrt(var_proy) if var_proy > 0 else 0.0
+
+    # --- Calendario de ejecución ---
+    calendario = []
+    for n in orden:
+        calendario.append({
+            "Actividad": n,
+            "ES": f"{_fmt_num(es[n])} / {_fecha_laborable(fecha_inicio, es[n])}",
+            "EF": f"{_fmt_num(ef[n])} / {_fecha_laborable(fecha_inicio, ef[n])}",
+            "LS": f"{_fmt_num(ls[n])} / {_fecha_laborable(fecha_inicio, ls[n])}",
+            "LF": f"{_fmt_num(lf[n])} / {_fecha_laborable(fecha_inicio, lf[n])}",
+        })
+
+    # --- Probabilidad de cumplimiento ---
+    mu = duracion_total
+    sigma_tabla = round(sigma_proy, 2) if sigma_proy > 0 else 0.0
+    resumen_prob = []
+    for clave, etiqueta in (("to", "Optimista to"), ("tm", "Más probable tm"), ("tp", "Pesimista tp")):
+        fila = {"Duración (días)": etiqueta}
+        total = 0.0
+        for n in criticos:
+            v = tiempos_pert[n][clave]
+            fila[n] = _fmt_num(v)
+            total += v
+        fila["Proyecto"] = _fmt_num(total)
+        resumen_prob.append(fila)
+    fila_var = {"Duración (días)": "Varianza σ²"}
+    for n in criticos:
+        fila_var[n] = f"{tiempos_pert[n]['var']:.2f}"
+    fila_var["Proyecto"] = f"{var_proy:.2f}"
+    resumen_prob.append(fila_var)
+
+    tabla_plazos = []
+    base = int(round(mu))
+    for plazo in range(base - 1, base + 5):
+        if sigma_proy > 0:
+            t_valor = (plazo - mu) / sigma_proy
+            t_tabla = math.trunc(t_valor * 100) / 100
+            prob = _normal_cdf(t_tabla)
+        else:
+            t_tabla = 0.0
+            prob = 1.0 if plazo >= mu else 0.0
+        tabla_plazos.append({
+            "Plazo T*": plazo,
+            "Fecha calendario": _fecha_laborable(fecha_inicio, plazo),
+            "t = (T* - μ) / σ": f"{t_tabla:.2f}",
+            "P(t < T*)": f"{prob * 100:.2f} %",
+        })
+    prob_dos_dias = (_normal_cdf(2 / sigma_tabla) * 100) if sigma_tabla > 0 else 100.0
+
+    def consulta_plazo(plazo_objetivo: float) -> float:
+        if sigma_proy > 0:
+            t_obj = math.trunc(((plazo_objetivo - mu) / sigma_proy) * 100) / 100
+            return _normal_cdf(t_obj) * 100
+        return 100.0 if plazo_objetivo >= mu else 0.0
+
     return {
         "duracion_total": duracion_total,
-        "fecha_fin_proyecto": (fecha_inicio_dt + _dt.timedelta(days=duracion_total)).date().isoformat(),
+        "fecha_fin_proyecto": _fecha_laborable(fecha_inicio, duracion_total),
         "tabla": tabla,
         "gantt": gantt,
+        "aoa_nodos": nodos_aoa,
+        "aoa_early": {str(n): t_early[n] for n in nodos_aoa},
+        "aoa_last": {str(n): t_last[n] for n in nodos_aoa},
+        "aoa_aristas": aristas_aoa,
+        "tabla_holgura": tabla_holgura,
+        "tabla_pert": tabla_pert,
+        "calendario": calendario,
+        "resumen_prob": resumen_prob,
+        "tabla_plazos": tabla_plazos,
+        "prob_dos_dias": round(prob_dos_dias, 2),
+        "mu": mu, "varianza": var_proy, "sigma": sigma_proy,
+        "sigma_tabla": sigma_tabla,
+        "consulta_plazo_default": base + 1,
+        "camino_critico": " – ".join(criticos),
+        "usar_pert": usar_pert,
         "ciclo": False,
     }
 
@@ -281,12 +561,80 @@ def calcular_zaderenko(actividades: list[dict[str, Any]]) -> dict[str, Any]:
             fila[nodo2] = matriz[i][j]
         filas[nodo] = fila
 
+    # Datos AOA para dibujar el diagrama PERT en el modo avanzado
+    t_early = {n: t_i_estrella[i] for i, n in enumerate(nodos_ordenados)}
+    t_last = {n: t_j[i] for i, n in enumerate(nodos_ordenados)}
+    aristas_aoa = []
+    for a in actividades:
+        u, v = a["suceso_inicio"], a["suceso_fin"]
+        te = float(a["duracion"])
+        critica = abs(t_early.get(u, 0) + te - t_early.get(v, 0)) < 1e-5
+        aristas_aoa.append({
+            "u": u, "v": v, "act": a["id"], "dur": te,
+            "ficticia": te == 0, "critica": critica,
+        })
+
+    # --- Tablas adicionales (mismas secciones que el modo básico) ---
+    tabla_holgura = []
+    for a in aristas_aoa:
+        u, v = a["u"], a["v"]
+        dij = a["dur"]; ti, tj = t_early[u], t_early[v]
+        tis, tjs = t_last[u], t_last[v]
+        htij = tjs - ti - dij
+        tabla_holgura.append({
+            "Actividad": f"{u}-{v}", "Nombre": a["act"], "dij": _r(dij),
+            "ti": _r(ti), "tj": _r(tj), "t*i": _r(tis), "t*j": _r(tjs),
+            "Hi": _r(tis - ti), "Hj": _r(tjs - tj), "HTij": _r(htij),
+            "CC": "CC" if abs(htij) < 1e-5 else "",
+        })
+    tabla_holgura.sort(key=lambda f: (f["ti"], f["Nombre"]))
+
+    # Tiempos esperados (duración fija en modo avanzado por defecto)
+    tabla_pert = []
+    for a in actividades:
+        d = float(a["duracion"])
+        tabla_pert.append({"Actividad": a["id"], "tm": d, "to": d, "tp": d, "te": d, "var": 0.0})
+
+    camino = " – ".join(a["act"] for a in aristas_aoa if a["critica"])
+    mu = float(t_i_estrella[n - 1]) if n else 0.0
+    var_proy = 0.0
+    sigma = 0.0
+    sigma_tabla = 0.0
+
+    resumen_prob = []
+    for clave, etiqueta in (("to", "Optimista to"), ("tm", "Más probable tm"), ("tp", "Pesimista tp")):
+        resumen_prob.append({"Duración (días)": etiqueta, "Proyecto": _fmt_num(mu)})
+    resumen_prob.append({"Duración (días)": "Varianza σ²", "Proyecto": "0.00"})
+
+    tabla_plazos = []
+    base = int(round(mu))
+    for plazo in range(base - 1, base + 5):
+        prob = 1.0 if plazo >= mu else 0.0
+        tabla_plazos.append({
+            "Plazo T*": plazo,
+            "Fecha calendario": _fecha_laborable(_dt.date.today(), plazo),
+            "t = (T* - μ) / σ": "0.00",
+            "P(t < T*)": f"{prob*100:.2f} %",
+        })
+
     return {
         "nodos": nodos_ordenados,
         "matriz": filas,
-        "t_i_estrella": {nodos_ordenados[i]: t_i_estrella[i] for i in range(n)},
-        "t_j": {nodos_ordenados[i]: t_j[i] for i in range(n)},
-        "duracion_proyecto": t_i_estrella[n - 1],
+        "t_i_estrella": t_early,
+        "t_j": t_last,
+        "duracion_proyecto": mu,
+        "aoa_nodos": nodos_ordenados,
+        "aoa_early": t_early,
+        "aoa_last": t_last,
+        "aoa_aristas": aristas_aoa,
+        "tabla_holgura": tabla_holgura,
+        "tabla_pert": tabla_pert,
+        "camino_critico": camino,
+        "tabla_plazos": tabla_plazos,
+        "resumen_prob": resumen_prob,
+        "mu": mu, "varianza": var_proy, "sigma": sigma, "sigma_tabla": sigma_tabla,
+        "consulta_plazo_default": base + 1,
+        "prob_dos_dias": 100.0,
     }
 
 
