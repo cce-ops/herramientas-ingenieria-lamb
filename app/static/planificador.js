@@ -64,17 +64,65 @@
   };
 
   // ---------- Tablas de entrada ----------
-  window.app.addTarea = function (id, to, tm, tp, dur, pred) {
+  window.app.addTarea = function (id, to, tm, tp, dur, pred, tipoDuracion) {
+    if (tipoDuracion == null && $("tipo-duracion-basico")) {
+      tipoDuracion = $("tipo-duracion-basico").value;
+    }
     var body = $("tareas-body"), tr = document.createElement("tr");
     var c1 = td(); c1.appendChild(inp("text", id || "", "A"));
-    var c2 = td(); c2.appendChild(inp("number", to != null ? to : "", "", "right"));
-    var c3 = td(); c3.appendChild(inp("number", tm != null ? tm : "", "", "right"));
-    var c4 = td(); c4.appendChild(inp("number", tp != null ? tp : "", "", "right"));
+    if (tipoDuracion === "fija") {
+      var c2 = td(); c2.appendChild(inp("number", dur != null ? dur : "", "", "right"));
+      [c1, c2].forEach(function (c) { tr.appendChild(c); });
+    } else {
+      var c2 = td(); c2.appendChild(inp("number", to != null ? to : "", "", "right"));
+      var c3 = td(); c3.appendChild(inp("number", tm != null ? tm : "", "", "right"));
+      var c4 = td(); c4.appendChild(inp("number", tp != null ? tp : "", "", "right"));
+      [c1, c2, c3, c4].forEach(function (c) { tr.appendChild(c); });
+    }
     var c5 = td(); c5.appendChild(inp("text", pred || "", "A,B"));
     var c6 = td("padding:6px 8px;border-bottom:1px solid #e5e7eb;text-align:center;");
     c6.appendChild(delBtn(function () { tr.remove(); }));
-    [c1,c2,c3,c4,c5,c6].forEach(function (c) { tr.appendChild(c); });
+    [c5, c6].forEach(function (c) { tr.appendChild(c); });
     body.appendChild(tr);
+  };
+
+  window.app.cambiarTipoDuracion = function (panel) {
+    var select = $("tipo-duracion-" + panel);
+    if (!select) return;
+    var tipo = select.value;
+    var thDur = $("th-dur-" + panel);
+    var thProb = $("th-prob-" + panel);
+    var thPes = $("th-pes-" + panel);
+    var body = $("tareas-body");
+    if (!body) return;
+
+    // Cambiar headers
+    if (tipo === "fija") {
+      if (thDur) thDur.textContent = "Duración";
+      if (thProb) thProb.style.display = "none";
+      if (thPes) thPes.style.display = "none";
+    } else {
+      if (thDur) thDur.textContent = "t_opt";
+      if (thProb) thProb.style.display = "";
+      if (thPes) thPes.style.display = "";
+    }
+
+    // Ajustar filas existentes
+    Array.prototype.forEach.call(body.rows, function (tr) {
+      var inputs = tr.querySelectorAll("input");
+      if (inputs.length < 2) return;
+      if (tipo === "fija") {
+        // Mantener solo la primera columna numérica (t_opt) como "Duración"
+        // Ocultar las columnas t_prob y t_pes (inputs 2 y 3)
+        if (inputs[2]) inputs[2].parentElement.style.display = "none";
+        if (inputs[3]) inputs[3].parentElement.style.display = "none";
+        inputs[1].placeholder = "Días";
+      } else {
+        if (inputs[2]) inputs[2].parentElement.style.display = "";
+        if (inputs[3]) inputs[3].parentElement.style.display = "";
+        inputs[1].placeholder = "";
+      }
+    });
   };
 
   window.app.addActividad = function (id, i, j, dur) {
@@ -102,12 +150,13 @@
   };
 
   window.app.initTablas = function () {
+    var tipoDur = $("tipo-duracion-basico") ? $("tipo-duracion-basico").value : "pert";
     if ($("tareas-body") && $("tareas-body").rows.length === 0) {
-      app.addTarea("A", 1, 1, 1, 1, "");
-      app.addTarea("B", 1, 2, 3, 2, "A");
-      app.addTarea("C", 3, 5, 7, 5, "B");
-      app.addTarea("D", 2, 3, 4, 3, "B");
-      app.addTarea("E", 4, 7, 10, 7, "C,D");
+      app.addTarea("A", 1, 1, 1, 1, "", tipoDur);
+      app.addTarea("B", 1, 2, 3, 2, "A", tipoDur);
+      app.addTarea("C", 3, 5, 7, 5, "B", tipoDur);
+      app.addTarea("D", 2, 3, 4, 3, "B", tipoDur);
+      app.addTarea("E", 4, 7, 10, 7, "C,D", tipoDur);
     }
     if ($("actividades-body") && $("actividades-body").rows.length === 0) {
       app.addActividad("A", 1, 2, 1);
