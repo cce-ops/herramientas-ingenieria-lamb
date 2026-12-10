@@ -1,9 +1,13 @@
-/* Diseño de Producto — interactividad (demo) */
+/* Diseño de Producto — interactividad (PDS, AMFE, Ishikawa, QFD) */
 (function () {
   var $ = function (id) { return document.getElementById(id); };
 
   window.app = window.app || {};
 
+  // Estado QFD
+  window.app.qfdComos = ["Requisito 1", "Requisito 2"];
+
+  // ---------- Pestañas ----------
   window.app.sub = function (s) {
     ["sub-pds", "sub-amfe", "sub-ishikawa", "sub-qfd"].forEach(function (id) {
       document.getElementById(id).classList.add("hidden");
@@ -15,18 +19,90 @@
     document.getElementById("tab-" + s).classList.add("active");
   };
 
+  // ---------- PDS ----------
+  // (calcDiseno maneja PDS más abajo)
+
+  // ---------- AMFE ----------
   window.app.addFilaAMFE = function () {
     var tbody = $("filas-amfe");
     var tr = document.createElement("tr");
     tr.innerHTML =
-      '<td><input placeholder="Componente"></td>' +
-      '<td><input placeholder="Modo de fallo"></td>' +
-      '<td><input type="number" value="5"></td>' +
-      '<td><input type="number" value="3"></td>' +
-      '<td><input type="number" value="4"></td>';
+      '<td><input class="diseno-input" placeholder="Componente"></td>' +
+      '<td><input class="diseno-input" placeholder="Modo de fallo"></td>' +
+      '<td><input class="diseno-input" type="number" value="5"></td>' +
+      '<td><input class="diseno-input" type="number" value="3"></td>' +
+      '<td><input class="diseno-input" type="number" value="4"></td>';
     tbody.appendChild(tr);
   };
 
+  // ---------- QFD ----------
+  window.app.qfdAnadirComo = function () {
+    var n = window.app.qfdComos.length + 1;
+    window.app.qfdComos.push("CÓMO " + n);
+    app.qfdRenderizarCabecera();
+    app.qfdRenderizarMatriz();
+  };
+
+  window.app.qfdRenombrarComo = function () {
+    var idx = window.app.qfdComos.length - 1;
+    if (idx < 0) return;
+    var nuevo = prompt("Nuevo nombre para la columna:", window.app.qfdComos[idx]);
+    if (nuevo && nuevo.trim()) {
+      window.app.qfdComos[idx] = nuevo.trim();
+      app.qfdRenderizarCabecera();
+    }
+  };
+
+  window.app.qfdEliminarComo = function () {
+    if (window.app.qfdComos.length <= 1) {
+      alert("Debe quedar al menos una columna CÓMO.");
+      return;
+    }
+    window.app.qfdComos.pop();
+    app.qfdRenderizarCabecera();
+    app.qfdRenderizarMatriz();
+  };
+
+  window.app.qfdRenderizarCabecera = function () {
+    var thead = $("qfd-matriz").querySelector("thead tr");
+    // Mantener las dos primeras columnas (QUÉ, Importancia)
+    while (thead.children.length > 2) thead.removeChild(thead.lastChild);
+    window.app.qfdComos.forEach(function (como, i) {
+      var th = document.createElement("th");
+      th.textContent = "CÓMO: " + como;
+      th.style.cssText = "text-align:center;padding:6px;border-bottom:2px solid #1f6f53;";
+      thead.appendChild(th);
+    });
+  };
+
+  window.app.qfdRenderizarMatriz = function () {
+    var tbody = $("qfd-matriz-body");
+    tbody.innerHTML = "";
+    // Dos filas de ejemplo
+    var filas = [
+      { nombre: "Fácil de limpiar", importancia: 5 },
+      { nombre: "Ligero", importancia: 8 }
+    ];
+    filas.forEach(function (f) {
+      var tr = document.createElement("tr");
+      var td1 = document.createElement("td");
+      td1.style.cssText = "padding:5px 6px;border-bottom:1px solid #f3f4f6;font-weight:bold;";
+      td1.textContent = f.nombre;
+      var td2 = document.createElement("td");
+      td2.style.cssText = "text-align:center;padding:5px 6px;border-bottom:1px solid #f3f4f6;";
+      td2.textContent = f.importancia;
+      tr.appendChild(td1); tr.appendChild(td2);
+      window.app.qfdComos.forEach(function () {
+        var td = document.createElement("td");
+        td.style.cssText = "text-align:center;padding:5px 6px;border-bottom:1px solid #f3f4f6;";
+        td.textContent = "0";
+        tr.appendChild(td);
+      });
+      tbody.appendChild(tr);
+    });
+  };
+
+  // ---------- Cálculo ----------
   window.app.calcDiseno = function (sub) {
     var target = sub === "pds" ? $("res-pds") :
                  sub === "amfe" ? $("res-amfe") :
@@ -34,7 +110,7 @@
 
     if (sub === "pds") {
       var texto = $("pds-texto").value;
-      if (!texto.trim()) { target.innerHTML = "Escribe algo primero."; return; }
+      if (!texto.trim()) { target.innerHTML = '<div style="color:#f87171;">Escribe algo primero.</div>'; return; }
 
       fetch("/demo/diseno/calcular", {
         method: "POST",
@@ -43,23 +119,23 @@
       })
         .then(function (res) { return res.json(); })
         .then(function (r) {
-          var html = '<div style="margin-bottom:10px;"><strong>Requisitos detectados (' + r.total + '):</strong></div><table style="width:100%;border-collapse:collapse;font-size:12px;">' +
+          var html = '<div style="margin-bottom:10px;"><strong>Requisitos detectados (' + r.total + '):</strong></div><table class="diseno-table">' +
             '<thead><tr>' +
-            '<th style="text-align:left;padding:6px;border-bottom:1px solid #e5e7eb;">ID</th>' +
-            '<th style="text-align:left;padding:6px;border-bottom:1px solid #e5e7eb;">Tipo</th>' +
-            '<th style="text-align:left;padding:6px;border-bottom:1px solid #e5e7eb;">Descripción</th>' +
+            '<th style="text-align:left;">ID</th>' +
+            '<th style="text-align:left;">Tipo</th>' +
+            '<th style="text-align:left;">Descripción</th>' +
             '</tr></thead><tbody>';
           (r.requisitos || []).forEach(function (req) {
             html += '<tr>' +
-              '<td style="padding:5px 6px;border-bottom:1px solid #f3f4f6;">' + req.id + '</td>' +
-              '<td style="padding:5px 6px;border-bottom:1px solid #f3f4f6;">' + req.tipo + '</td>' +
-              '<td style="padding:5px 6px;border-bottom:1px solid #f3f4f6;">' + req.descripcion + '</td>' +
+              '<td>' + req.id + '</td>' +
+              '<td>' + req.tipo + '</td>' +
+              '<td>' + req.descripcion + '</td>' +
               '</tr>';
           });
           html += '</tbody></table>';
           target.innerHTML = html;
         })
-        .catch(function (e) { target.textContent = "Error: " + e.message; });
+        .catch(function (e) { target.innerHTML = '<div style="color:#f87171;">Error: ' + e.message + '</div>'; });
     } else if (sub === "amfe") {
       var filas = [];
       $("filas-amfe").querySelectorAll("tr").forEach(function (tr) {
@@ -74,7 +150,7 @@
           });
         }
       });
-      if (filas.length === 0) { target.innerHTML = "Añade al menos una fila."; return; }
+      if (filas.length === 0) { target.innerHTML = '<div style="color:#f87171;">Añade al menos una fila.</div>'; return; }
 
       fetch("/demo/diseno/calcular", {
         method: "POST",
@@ -83,78 +159,66 @@
       })
         .then(function (res) { return res.json(); })
         .then(function (r) {
-          var html = '<table style="width:100%;border-collapse:collapse;font-size:12px;">' +
+          var html = '<table class="diseno-table">' +
             '<thead><tr>' +
-            '<th style="text-align:left;padding:6px;border-bottom:2px solid #1f6f53;">Componente</th>' +
-            '<th style="text-align:left;padding:6px;border-bottom:2px solid #1f6f53;">Modo fallo</th>' +
-            '<th style="text-align:right;padding:6px;border-bottom:2px solid #1f6f53;">S</th>' +
-            '<th style="text-align:right;padding:6px;border-bottom:2px solid #1f6f53;">O</th>' +
-            '<th style="text-align:right;padding:6px;border-bottom:2px solid #1f6f53;">D</th>' +
-            '<th style="text-align:right;padding:6px;border-bottom:2px solid #1f6f53;">NPR</th>' +
-            '<th style="text-align:left;padding:6px;border-bottom:2px solid #1f6f53;">Sugerencia</th>' +
+            '<th>Componente</th><th>Modo fallo</th><th>S</th><th>O</th><th>D</th><th>NPR</th><th>Sugerencia</th>' +
             '</tr></thead><tbody>';
           (r.filas || []).forEach(function (f) {
             var esUrgente = f.sugerencia_sistema && f.sugerencia_sistema.includes("🔴");
             var esMedia = f.sugerencia_sistema && f.sugerencia_sistema.includes("🟠");
-            var cls = esUrgente ? "bad" : (esMedia ? "warn" : "");
+            var cls = esUrgente ? "diseno-npr-urgente" : (esMedia ? "diseno-npr-media" : "diseno-npr-bajo");
             html += '<tr>' +
-              '<td style="padding:5px 6px;border-bottom:1px solid #f3f4f6;">' + f.componente + '</td>' +
-              '<td style="padding:5px 6px;border-bottom:1px solid #f3f4f6;">' + f.modo_fallo + '</td>' +
-              '<td style="text-align:right;padding:5px 6px;border-bottom:1px solid #f3f4f6;">' + f.severidad + '</td>' +
-              '<td style="text-align:right;padding:5px 6px;border-bottom:1px solid #f3f4f6;">' + f.ocurrencia + '</td>' +
-              '<td style="text-align:right;padding:5px 6px;border-bottom:1px solid #f3f4f6;">' + f.deteccion + '</td>' +
-              '<td style="text-align:right;padding:5px 6px;border-bottom:1px solid #f3f4f6;font-weight:bold;color:' + (esUrgente ? "#991b1b" : esMedia ? "#92400e" : "#166534") + ';">' + f.npr + '</td>' +
-              '<td style="padding:5px 6px;border-bottom:1px solid #f3f4f6;">' + f.sugerencia_sistema + '</td>' +
+              '<td>' + f.componente + '</td>' +
+              '<td>' + f.modo_fallo + '</td>' +
+              '<td style="text-align:center">' + f.severidad + '</td>' +
+              '<td style="text-align:center">' + f.ocurrencia + '</td>' +
+              '<td style="text-align:center">' + f.deteccion + '</td>' +
+              '<td style="text-align:center" class="' + cls + '">' + f.npr + '</td>' +
+              '<td>' + f.sugerencia_sistema + '</td>' +
               '</tr>';
           });
           html += '</tbody></table>';
           target.innerHTML = html;
         })
-        .catch(function (e) { target.textContent = "Error: " + e.message; });
+        .catch(function (e) { target.innerHTML = '<div style="color:#f87171;">Error: ' + e.message + '</div>'; });
     } else if (sub === "ishikawa") {
-      var problema = $("ishikawa-problema").value;
-      if (!problema.trim()) { target.innerHTML = "Escribe el problema primero."; return; }
+      var categoria = $("ishikawa-categoria").value;
+      var causa = $("ishikawa-causa").value;
+      if (!causa.trim()) { target.innerHTML = '<div style="color:#f87171;">Escribe la causa primero.</div>'; return; }
 
       fetch("/demo/diseno/calcular", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sub: "ishikawa", problema: problema }),
+        body: JSON.stringify({ sub: "ishikawa", problema: causa, categoria: categoria }),
       })
         .then(function (res) { return res.json(); })
         .then(function (r) {
-          var html = '<div style="margin-bottom:10px;"><strong>Problema:</strong> ' + r.problema + '</div>' +
-            '<div style="margin-top:8px"><strong>Categorías (rellena las causas):</strong></div>' +
-            '<table style="width:100%;border-collapse:collapse;font-size:12px;">';
-          (r.categorias || []).forEach(function (c) {
-            html += '<tr>' +
-              '<td style="padding:8px 6px;border-bottom:1px solid #f3f4f6;font-weight:bold;">' + c.nombre + '</td>' +
-              '<td style="padding:8px 6px;border-bottom:1px solid #f3f4f6;">' + (c.causas && c.causas.length ? c.causas.join(", ") : "—") + '</td>' +
-              '</tr>';
-          });
-          html += '</table>';
+          var html = '<div style="margin-bottom:10px;"><strong>Categoría:</strong> ' + (r.categoria || categoria) + '</div>' +
+            '<div style="margin-bottom:10px;"><strong>Causa evaluada:</strong> ' + r.causa + '</div>' +
+            '<div style="margin-top:8px"><strong>Resultado:</strong> ' + (r.resultado || "Causa registrada correctamente.") + '</div>';
           target.innerHTML = html;
         })
-        .catch(function (e) { target.textContent = "Error: " + e.message; });
+        .catch(function (e) { target.innerHTML = '<div style="color:#f87171;">Error: ' + e.message + '</div>'; });
     } else if (sub === "qfd") {
-      var reqRaw = $("qfd-requisitos").value;
-      var tecRaw = $("qfd-tecnicas").value;
+      // Construir matriz desde la tabla renderizada
       var requisitos = [];
-      var tecnicas = [];
-      reqRaw.split("\n").forEach(function (line) {
-        var p = line.split(",").map(function (s) { return s.trim(); });
-        if (p.length >= 1) { requisitos.push({ nombre: p[0], importancia: parseFloat(p[1]) || 1 }); }
+      var tecnicas = window.app.qfdComos.map(function (c, i) { return { nombre: c }; });
+      var filasTabla = $("qfd-matriz-body").querySelectorAll("tr");
+      filasTabla.forEach(function (tr, i) {
+        var celdas = tr.querySelectorAll("td");
+        if (celdas.length >= 2) {
+          requisitos.push({ nombre: celdas[0].textContent.trim(), importancia: parseFloat(celdas[1].textContent) || 1 });
+        }
       });
-      tecRaw.split("\n").forEach(function (line) {
-        if (line.trim()) { tecnicas.push({ nombre: line.trim() }); }
-      });
-      if (requisitos.length === 0 || tecnicas.length === 0) { target.innerHTML = "Añade requisitos y técnicas."; return; }
-
       var matriz = [];
-      for (var i = 0; i < requisitos.length; i++) {
+      filasTabla.forEach(function (tr) {
+        var celdas = tr.querySelectorAll("td");
         var fila = [];
-        for (var j = 0; j < tecnicas.length; j++) { fila.push(i === j ? 9 : 0); }
+        for (var j = 2; j < celdas.length; j++) fila.push(parseFloat(celdas[j].textContent) || 0);
         matriz.push(fila);
-      }
+      });
+
+      if (requisitos.length === 0) { target.innerHTML = '<div style="color:#f87171;">Añade requisitos primero.</div>'; return; }
 
       fetch("/demo/diseno/calcular", {
         method: "POST",
@@ -163,26 +227,23 @@
       })
         .then(function (res) { return res.json(); })
         .then(function (r) {
-          var html = '<table style="width:100%;border-collapse:collapse;font-size:12px;">' +
-            '<thead><tr>' +
-            '<th style="text-align:left;padding:6px;border-bottom:2px solid #1f6f53;">Requisito</th>' +
-            '<th style="text-align:right;padding:6px;border-bottom:2px solid #1f6f53;">Imp.</th>' +
-            '<th style="text-align:right;padding:6px;border-bottom:2px solid #1f6f53;">Puntuación absoluta</th>' +
-            '</tr></thead><tbody>';
+          var html = '<div style="margin-bottom:10px;"><strong>Resultados QFD:</strong></div><table class="diseno-table">' +
+            '<thead><tr><th>Requisito</th><th>Importancia</th><th>Puntuación absoluta</th></tr></thead><tbody>';
           (r.filas || []).forEach(function (f) {
-            html += '<tr>' +
-              '<td style="padding:5px 6px;border-bottom:1px solid #f3f4f6;">' + f.requisito + '</td>' +
-              '<td style="text-align:right;padding:5px 6px;border-bottom:1px solid #f3f4f6;">' + f.importancia + '</td>' +
-              '<td style="text-align:right;padding:5px 6px;border-bottom:1px solid #f3f4f6;">' + f.puntuacion_absoluta + '</td>' +
-              '</tr>';
+            html += '<tr><td>' + f.requisito + '</td><td style="text-align:center">' + f.importancia + '</td><td style="text-align:center">' + f.puntuacion_absoluta + '</td></tr>';
           });
-          html += '<tr><td style="padding:6px;border-top:2px solid #1f6f53;"><strong>Total</strong></td>' +
-            '<td style="text-align:right;padding:6px;border-top:2px solid #1f6f53;"></td>' +
-            '<td style="text-align:right;padding:6px;border-top:2px solid #1f6f53;"><strong>' + r.total + '</strong></td>' +
-            '</tr></tbody></table>';
+          html += '<tr><td><strong>Total</strong></td><td style="text-align:center"></td><td style="text-align:center"><strong>' + r.total + '</strong></td></tr></tbody></table>';
           target.innerHTML = html;
         })
-        .catch(function (e) { target.textContent = "Error: " + e.message; });
+        .catch(function (e) { target.innerHTML = '<div style="color:#f87171;">Error: ' + e.message + '</div>'; });
     }
   };
+
+  // Inicializar cabecera QFD al cargar
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", function () { app.qfdRenderizarCabecera(); app.qfdRenderizarMatriz(); });
+  } else {
+    app.qfdRenderizarCabecera();
+    app.qfdRenderizarMatriz();
+  }
 })();
