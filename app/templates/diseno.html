@@ -123,35 +123,29 @@
     <div style="font-size:13px;font-weight:700;margin-bottom:8px">Casa de la Calidad (QFD)</div>
     <p class="small">Construye tu matriz gestionando tus propias columnas (CÓMOs) y filas (QUÉs).</p>
 
-    <div class="diseno-qfd-seccion">
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
-        <button class="diseno-btn diseno-btn-sm" onclick="app.qfdAnadirComo()" style="width:auto;">+ Añadir columna CÓMO</button>
-        <button class="diseno-btn diseno-btn-sm" onclick="app.qfdRenombrarComo()" style="width:auto;">Renombrar columna CÓMO</button>
-        <button class="diseno-btn diseno-btn-sm" onclick="app.qfdEliminarComo()" style="width:auto;">Eliminar columna CÓMO</button>
-      </div>
-      <div id="qfd-comos-lista" class="small" style="color:var(--muted);margin-bottom:12px;">Ninguna columna CÓMO definida aún.</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+      <button class="diseno-btn diseno-btn-sm" onclick="app.qfdAnadirComo()" style="width:auto;">+ Añadir columna CÓMO</button>
+      <button class="diseno-btn diseno-btn-sm" onclick="app.qfdRenombrarComo()" style="width:auto;">Renombrar columna CÓMO</button>
+      <button class="diseno-btn diseno-btn-sm" onclick="app.qfdEliminarComo()" style="width:auto;">Eliminar columna CÓMO</button>
     </div>
+    <div id="qfd-comos-lista" class="small" style="color:var(--muted);margin-bottom:12px;">Ninguna columna CÓMO definida aún.</div>
 
-    <div class="diseno-qfd-seccion">
-      <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:16px;">
-        <div class="diseno-qfd-col">
-          <label class="diseno-label">Requisitos (uno por línea: Nombre,Importancia)</label>
-          <textarea id="qfd-requisitos" class="diseno-textarea" rows="4" placeholder="Resistencia,5
+    <div style="display:flex;gap:12px;margin-bottom:16px;">
+      <div style="flex:1;">
+        <label class="diseno-label">Requisitos (uno por línea: Nombre,Importancia)</label>
+        <textarea id="qfd-requisitos" class="diseno-textarea" rows="5" placeholder="Resistencia,5
 Peso,8"></textarea>
-        </div>
-        <div class="diseno-qfd-col" style="flex:2 1 300px;">
-          <label class="diseno-label">Técnicas de diseño (una por línea)</label>
-          <textarea id="qfd-tecnicas" class="diseno-textarea" rows="4" placeholder="Acero
+      </div>
+      <div style="flex:1;">
+        <label class="diseno-label">Técnicas de diseño (una por línea)</label>
+        <textarea id="qfd-tecnicas" class="diseno-textarea" rows="5" placeholder="Acero
 Aluminio
 Compuesto"></textarea>
-        </div>
       </div>
     </div>
 
-    <div class="diseno-qfd-seccion">
-      <button class="diseno-btn" onclick="app.calcDiseno('qfd')">Calcular puntuaciones</button>
-      <div id="res-qfd" class="diseno-result">—</div>
-    </div>
+    <button class="diseno-btn" onclick="app.calcDiseno('qfd')">Calcular puntuaciones</button>
+    <div id="res-qfd" class="diseno-result">—</div>
   </div>
 </div>
 

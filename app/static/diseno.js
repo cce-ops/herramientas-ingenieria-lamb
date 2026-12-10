@@ -76,30 +76,7 @@
   };
 
   window.app.qfdRenderizarMatriz = function () {
-    var tbody = $("qfd-matriz-body");
-    tbody.innerHTML = "";
-    // Dos filas de ejemplo
-    var filas = [
-      { nombre: "Fácil de limpiar", importancia: 5 },
-      { nombre: "Ligero", importancia: 8 }
-    ];
-    filas.forEach(function (f) {
-      var tr = document.createElement("tr");
-      var td1 = document.createElement("td");
-      td1.style.cssText = "padding:5px 6px;border-bottom:1px solid #f3f4f6;font-weight:bold;";
-      td1.textContent = f.nombre;
-      var td2 = document.createElement("td");
-      td2.style.cssText = "text-align:center;padding:5px 6px;border-bottom:1px solid #f3f4f6;";
-      td2.textContent = f.importancia;
-      tr.appendChild(td1); tr.appendChild(td2);
-      window.app.qfdComos.forEach(function () {
-        var td = document.createElement("td");
-        td.style.cssText = "text-align:center;padding:5px 6px;border-bottom:1px solid #f3f4f6;";
-        td.textContent = "0";
-        tr.appendChild(td);
-      });
-      tbody.appendChild(tr);
-    });
+    // No hay tabla que renderizar; las columnas CÓMO se gestionan en qfdComos
   };
 
   // ---------- Cálculo ----------
@@ -200,25 +177,27 @@
         })
         .catch(function (e) { target.innerHTML = '<div style="color:#f87171;">Error: ' + e.message + '</div>'; });
     } else if (sub === "qfd") {
-      // Construir matriz desde la tabla renderizada
+      // Leer requisitos del textarea
+      var reqRaw = $("qfd-requisitos").value;
+      var tecRaw = $("qfd-tecnicas").value;
       var requisitos = [];
-      var tecnicas = window.app.qfdComos.map(function (c, i) { return { nombre: c }; });
-      var filasTabla = $("qfd-matriz-body").querySelectorAll("tr");
-      filasTabla.forEach(function (tr, i) {
-        var celdas = tr.querySelectorAll("td");
-        if (celdas.length >= 2) {
-          requisitos.push({ nombre: celdas[0].textContent.trim(), importancia: parseFloat(celdas[1].textContent) || 1 });
-        }
+      var tecnicas = [];
+      reqRaw.split("\n").forEach(function (line) {
+        var p = line.split(",").map(function (s) { return s.trim(); });
+        if (p.length >= 1 && p[0]) { requisitos.push({ nombre: p[0], importancia: parseFloat(p[1]) || 1 }); }
       });
+      tecRaw.split("\n").forEach(function (line) {
+        if (line.trim()) { tecnicas.push({ nombre: line.trim() }); }
+      });
+      // Construir matriz de ceros (requisitos x técnicas)
       var matriz = [];
-      filasTabla.forEach(function (tr) {
-        var celdas = tr.querySelectorAll("td");
+      for (var i = 0; i < requisitos.length; i++) {
         var fila = [];
-        for (var j = 2; j < celdas.length; j++) fila.push(parseFloat(celdas[j].textContent) || 0);
+        for (var j = 0; j < tecnicas.length; j++) { fila.push(0); }
         matriz.push(fila);
-      });
+      }
 
-      if (requisitos.length === 0) { target.innerHTML = '<div style="color:#f87171;">Añade requisitos primero.</div>'; return; }
+      if (requisitos.length === 0 || tecnicas.length === 0) { target.innerHTML = '<div style="color:#f87171;">Añade requisitos y técnicas primero.</div>'; return; }
 
       fetch("/demo/diseno/calcular", {
         method: "POST",
