@@ -61,6 +61,10 @@ def test_calculos_qfd():
     tecnicas = [{"id": 1, "nombre": "T1"}, {"id": 2, "nombre": "T2"}]
     matriz = [[9, 0], [0, 9]]
     r = calcular_qfd(requisitos, tecnicas, matriz)
-    assert r["filas"][0]["puntuacion_absoluta"] == 45
-    assert r["filas"][1]["puntuacion_absoluta"] == 72
+    # Semántica del original: puntuación por columna técnica (CÓMO), ordenada desc.
+    por_tecnica = {f["tecnica"]: f for f in r["filas"]}
+    assert por_tecnica["T1"]["puntuacion_absoluta"] == 45
+    assert por_tecnica["T2"]["puntuacion_absoluta"] == 72
     assert r["total"] == 117
+    assert r["filas"][0]["tecnica"] == "T2"  # ranking descendente
+    assert not r["alertas"]

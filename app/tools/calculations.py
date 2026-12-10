@@ -678,32 +678,49 @@ def calcular_amfe(filas: list[dict[str, Any]]) -> list[dict[str, Any]]:
 def calcular_qfd(requisitos: list[dict[str, Any]],
                  tecnicas: list[dict[str, Any]],
                  matriz_relacion: list[list[float]]) -> dict[str, Any]:
-    """Calcula puntuaciones absolutas de QFD.
+    """Calcula la Casa de la Calidad con la semántica del original Streamlit.
 
     requisitos: [{id, nombre, importancia}]
-    tecnicas: [{id, nombre}]
-    matriz_relacion: lista de listas (filas = requisitos, cols = técnicas) con valores de relación.
+    tecnicas: [{id, nombre}]  (columnas CÓMO)
+    matriz_relacion: filas = requisitos, cols = técnicas (valores 0, 1, 3 o 9).
 
-    Puntuación absoluta de un requisito = suma(importancia_requisito × relación) sobre técnicas.
+    Por cada columna técnica (CÓMO):
+      puntuación absoluta = suma(importancia_del_QUÉ × valor_de_relación)
+    Después calcula el % de importancia relativa sobre el total y ordena de
+    mayor a menor (Top-5 / ranking técnico). Avisa si algún valor de relación
+    no pertenece a la escala 9-3-1-0.
     """
-    filas = []
-    for i, req in enumerate(requisitos):
-        imp = float(req.get("importancia", 0))
-        puntuacion = 0.0
-        for j in range(len(tecnicas)):
-            val = float(matriz_relacion[i][j]) if i < len(matriz_relacion) and j < len(matriz_relacion[i]) else 0.0
-            puntuacion += imp * val
-        filas.append({
-            "id": req.get("id", i),
-            "requisito": req.get("nombre", f"Requisito {i+1}"),
-            "importancia": imp,
-            "puntuacion_absoluta": round(puntuacion, 2),
-        })
+    importancias = [float(r.get("importancia", 0) or 0) for r in requisitos]
+    nombres = [str(t.get("nombre", f"CÓMO {j + 1}")) for j, t in enumerate(tecnicas)]
+
+    filas: list[dict[str, Any]] = []
+    alertas: list[str] = []
+    for j, nombre in enumerate(nombres):
+        valores = []
+        for i in range(len(requisitos)):
+            if i < len(matriz_relacion) and j < len(matriz_relacion[i]):
+                valores.append(float(matriz_relacion[i][j] or 0))
+            else:
+                valores.append(0.0)
+        if not all(v in (0.0, 1.0, 3.0, 9.0) for v in valores):
+            alertas.append(
+                f"⚠️ Atención: En la columna 'CÓMO: {nombre}' se detectaron "
+                "valores distintos a 0, 1, 3 o 9. La metodología exige usar "
+                "esta escala específica."
+            )
+        absoluta = sum(imp * val for imp, val in zip(importancias, valores))
+        filas.append({"tecnica": nombre, "puntuacion_absoluta": round(absoluta, 2)})
 
     total = sum(f["puntuacion_absoluta"] for f in filas)
+    for f in filas:
+        pct = (f["puntuacion_absoluta"] / total * 100) if total > 0 else 0.0
+        f["porcentaje"] = f"{round(pct, 1)} %"
+
+    filas.sort(key=lambda f: f["puntuacion_absoluta"], reverse=True)
     return {
         "filas": filas,
         "total": round(total, 2),
+        "alertas": alertas,
     }
 
 

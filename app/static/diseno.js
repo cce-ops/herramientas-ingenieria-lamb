@@ -4,8 +4,14 @@
 
   window.app = window.app || {};
 
-  // Estado QFD
-  window.app.qfdComos = ["Requisito 1", "Requisito 2"];
+  // Base de la API: /tools en la ruta LTI, /demo en la ruta de pruebas.
+  var API_BASE = window.location.pathname.indexOf("/tools") === 0 ? "/tools" : "/demo";
+
+  function esc(s) {
+    return String(s == null ? "" : s)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  }
 
   // ---------- Pestañas ----------
   window.app.sub = function (s) {
@@ -35,61 +41,240 @@
     tbody.appendChild(tr);
   };
 
-  // ---------- QFD ----------
+  // ==================================================================
+  // QFD — Casa de la Calidad
+  // Estructura fiel al original: 3 recuadros de gestión de CÓMOs,
+  // matriz editable QUÉ × CÓMO y resultados por columna técnica.
+  // ==================================================================
+  window.app.qfdComos = ["Requisito 1", "Requisito 2"];
+  window.app.qfdFilas = [
+    { que: "Fácil de limpiar", importancia: 5, valores: [9, 0] },
+    { que: "Ligero", importancia: 8, valores: [0, 9] }
+  ];
+
+  window.app.qfdAviso = function (mensaje, tipo) {
+    var el = $("qfd-aviso");
+    if (!el) return;
+    var color = tipo === "error" ? "var(--bad)" : (tipo === "ok" ? "var(--ok)" : "var(--warn)");
+    el.innerHTML = mensaje ? '<span style="color:' + color + ';font-weight:600">' + mensaje + "</span>" : "";
+  };
+
+  // Lee las filas actuales de la tabla (el DOM es la fuente de verdad).
+  window.app.qfdLeerFilas = function () {
+    var filas = [];
+    $("qfd-matriz-body").querySelectorAll("tr").forEach(function (tr) {
+      var que = tr.querySelector(".qfd-que").value;
+      var imp = parseFloat(tr.querySelector(".qfd-imp").value) || 0;
+      var valores = [];
+      tr.querySelectorAll(".qfd-rel").forEach(function (input) {
+        valores.push(parseFloat(input.value) || 0);
+      });
+      filas.push({ que: que, importancia: imp, valores: valores });
+    });
+    return filas;
+  };
+
+  // Pinta cabecera y cuerpo de la matriz a partir de qfdComos + filas.
+  window.app.qfdRenderMatriz = function (filas) {
+    if (filas) window.app.qfdFilas = filas;
+    var comos = window.app.qfdComos;
+
+    // Cabecera
+    var head = $("qfd-matriz-head");
+    var h = "<tr><th>Necesidades (QUÉ)</th><th>Importancia</th>";
+    comos.forEach(function (como) {
+      h += "<th>CÓMO: " + esc(como) + "</th>";
+    });
+    h += "<th></th></tr>";
+    head.innerHTML = h;
+
+    // Cuerpo
+    var body = $("qfd-matriz-body");
+    var html = "";
+    window.app.qfdFilas.forEach(function (fila, i) {
+      html += '<tr data-i="' + i + '">';
+      html += '<td><input class="qfd-celda qfd-que" value="' + esc(fila.que) + '" placeholder="Necesidad del cliente"></td>';
+      html += '<td><input class="qfd-celda qfd-celda-num qfd-imp" type="number" min="0" max="1000" step="any" value="' + esc(fila.importancia) + '"></td>';
+      comos.forEach(function (_, j) {
+        var v = fila.valores && fila.valores[j] != null ? fila.valores[j] : 0;
+        html += '<td><input class="qfd-celda qfd-celda-rel qfd-rel" type="number" min="0" max="9" step="1" value="' + esc(v) + '"></td>';
+      });
+      html += '<td><button type="button" class="qfd-fila-borrar" title="Eliminar fila" onclick="app.qfdEliminarFila(' + i + ')">✕</button></td>';
+      html += "</tr>";
+    });
+    body.innerHTML = html;
+
+    // Selectores de renombrar / eliminar
+    ["qfd-renombrar-sel", "qfd-eliminar-sel"].forEach(function (id) {
+      var sel = $(id);
+      if (!sel) return;
+      var previo = sel.value;
+      var opciones = "";
+      comos.forEach(function (como, i) {
+        opciones += '<option value="' + i + '">CÓMO: ' + esc(como) + "</option>";
+      });
+      sel.innerHTML = opciones;
+      if (previo && comos[parseInt(previo, 10)]) sel.value = previo;
+    });
+  };
+
+  window.app.qfdAnadirFila = function () {
+    var filas = app.qfdLeerFilas();
+    filas.push({
+      que: "",
+      importancia: 1,
+      valores: window.app.qfdComos.map(function () { return 0; })
+    });
+    app.qfdRenderMatriz(filas);
+    app.qfdAviso("");
+  };
+
+  window.app.qfdEliminarFila = function (i) {
+    var filas = app.qfdLeerFilas();
+    if (i < 0 || i >= filas.length) return;
+    filas.splice(i, 1);
+    app.qfdRenderMatriz(filas);
+    app.qfdAviso("");
+  };
+
   window.app.qfdAnadirComo = function () {
-    var n = window.app.qfdComos.length + 1;
-    window.app.qfdComos.push("CÓMO " + n);
-    app.qfdRenderizarCabecera();
-    app.qfdRenderizarMatriz();
+    var input = $("qfd-nuevo-como");
+    var nombre = (input.value || "").trim();
+    if (!nombre) {
+      app.qfdAviso("Escribe el nombre de la característica.", "error");
+      return;
+    }
+    if (window.app.qfdComos.some(function (c) { return c.toLowerCase() === nombre.toLowerCase(); })) {
+      app.qfdAviso("Esa característica ya existe.", "error");
+      return;
+    }
+    var filas = app.qfdLeerFilas();
+    window.app.qfdComos.push(nombre);
+    filas.forEach(function (f) { f.valores.push(0); });
+    app.qfdRenderMatriz(filas);
+    input.value = "";
+    app.qfdAviso("Columna CÓMO añadida: " + esc(nombre), "ok");
   };
 
   window.app.qfdRenombrarComo = function () {
-    var idx = window.app.qfdComos.length - 1;
-    if (idx < 0) return;
-    var nuevo = prompt("Nuevo nombre para la columna:", window.app.qfdComos[idx]);
-    if (nuevo && nuevo.trim()) {
-      window.app.qfdComos[idx] = nuevo.trim();
-      app.qfdRenderizarCabecera();
+    var sel = $("qfd-renombrar-sel");
+    var input = $("qfd-renombrar-nombre");
+    var idx = parseInt(sel.value, 10);
+    var nombre = (input.value || "").trim();
+    if (isNaN(idx) || !window.app.qfdComos[idx]) {
+      app.qfdAviso("Selecciona una columna CÓMO.", "error");
+      return;
     }
+    if (!nombre) {
+      app.qfdAviso("Escribe el nuevo nombre.", "error");
+      return;
+    }
+    var filas = app.qfdLeerFilas();
+    window.app.qfdComos[idx] = nombre;
+    app.qfdRenderMatriz(filas);
+    input.value = "";
+    app.qfdAviso("Columna renombrada a: " + esc(nombre), "ok");
   };
 
   window.app.qfdEliminarComo = function () {
     if (window.app.qfdComos.length <= 1) {
-      alert("Debe quedar al menos una columna CÓMO.");
+      app.qfdAviso("⚠️ Debe quedar al menos una columna CÓMO en la matriz.", "error");
       return;
     }
-    window.app.qfdComos.pop();
-    app.qfdRenderizarCabecera();
-    app.qfdRenderizarMatriz();
+    var sel = $("qfd-eliminar-sel");
+    var idx = parseInt(sel.value, 10);
+    if (isNaN(idx) || !window.app.qfdComos[idx]) {
+      app.qfdAviso("Selecciona una columna CÓMO.", "error");
+      return;
+    }
+    var filas = app.qfdLeerFilas();
+    var eliminada = window.app.qfdComos[idx];
+    window.app.qfdComos.splice(idx, 1);
+    filas.forEach(function (f) { f.valores.splice(idx, 1); });
+    app.qfdRenderMatriz(filas);
+    app.qfdAviso("Columna eliminada: " + esc(eliminada), "ok");
   };
 
-  window.app.qfdRenderizarCabecera = function () {
-    var thead = $("qfd-matriz").querySelector("thead tr");
-    // Mantener las dos primeras columnas (QUÉ, Importancia)
-    while (thead.children.length > 2) thead.removeChild(thead.lastChild);
-    window.app.qfdComos.forEach(function (como, i) {
-      var th = document.createElement("th");
-      th.textContent = "CÓMO: " + como;
-      th.style.cssText = "text-align:center;padding:6px;border-bottom:2px solid #1f6f53;";
-      thead.appendChild(th);
+  window.app.qfdCalcular = function () {
+    var target = $("res-qfd");
+    var filas = app.qfdLeerFilas();
+
+    if (filas.length === 0) {
+      target.innerHTML = '<div style="color:var(--warn);">Añade al menos una fila QUÉ.</div>';
+      return;
+    }
+    if (window.app.qfdComos.length === 0) {
+      target.innerHTML = '<div style="color:var(--warn);">Añade al menos una columna CÓMO.</div>';
+      return;
+    }
+
+    var requisitos = filas.map(function (f, i) {
+      return { id: i + 1, nombre: f.que, importancia: f.importancia };
     });
+    var tecnicas = window.app.qfdComos.map(function (c, j) {
+      return { id: j + 1, nombre: c };
+    });
+    var matriz = filas.map(function (f) { return f.valores; });
+
+    target.innerHTML = '<div style="color:var(--muted);">Calculando…</div>';
+
+    fetch(API_BASE + "/diseno/calcular", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        sub: "qfd",
+        requisitos: requisitos,
+        tecnicas: tecnicas,
+        matriz: matriz
+      })
+    })
+      .then(function (res) { return res.json(); })
+      .then(function (r) {
+        var html = "";
+
+        (r.alertas || []).forEach(function (a) {
+          html += '<div style="background:#fffbeb;border:1px solid #fcd34d;border-radius:8px;padding:8px 10px;margin-bottom:8px;color:#92400e;font-size:12.5px;">' + esc(a) + "</div>";
+        });
+        if (!r.alertas || r.alertas.length === 0) {
+          html += '<div style="background:#f0fdf4;border:1px solid #86efac;border-radius:8px;padding:8px 10px;margin-bottom:8px;color:#166534;font-size:12.5px;">✅ Multiplicaciones verificadas con éxito. Escala 9-3-1-0 respetada.</div>';
+        }
+
+        html += '<div style="font-weight:700;margin:10px 0 6px;">Ranking Técnico (Priorización de características para el diseño):</div>';
+        html += '<table class="diseno-table"><thead><tr>' +
+          '<th>Característica técnica (CÓMO)</th>' +
+          '<th style="text-align:center">Puntuación Absoluta</th>' +
+          '<th style="text-align:center">% Importancia Relativa</th>' +
+          "</tr></thead><tbody>";
+        (r.filas || []).forEach(function (f, i) {
+          var medalla = i === 0 ? " 🥇" : (i === 1 ? " 🥈" : (i === 2 ? " 🥉" : ""));
+          html += '<tr>' +
+            "<td><strong>" + esc(f.tecnica) + "</strong>" + medalla + "</td>" +
+            '<td style="text-align:center">' + esc(f.puntuacion_absoluta) + "</td>" +
+            '<td style="text-align:center">' + esc(f.porcentaje) + "</td>" +
+            "</tr>";
+        });
+        html += '<tr><td style="text-align:right"><strong>TOTAL</strong></td>' +
+          '<td style="text-align:center"><strong>' + esc(r.total) + "</strong></td>" +
+          '<td style="text-align:center"><strong>' + (r.total > 0 ? "100.0 %" : "0.0 %") + "</strong></td></tr>";
+        html += "</tbody></table>";
+
+        target.innerHTML = html;
+      })
+      .catch(function (e) {
+        target.innerHTML = '<div style="color:var(--bad);">Error: ' + esc(e.message) + "</div>";
+      });
   };
 
-  window.app.qfdRenderizarMatriz = function () {
-    // No hay tabla que renderizar; las columnas CÓMO se gestionan en qfdComos
-  };
-
-  // ---------- Cálculo ----------
+  // ---------- Cálculo (PDS, AMFE, Ishikawa) ----------
   window.app.calcDiseno = function (sub) {
     var target = sub === "pds" ? $("res-pds") :
-                 sub === "amfe" ? $("res-amfe") :
-                 sub === "ishikawa" ? $("res-ishikawa") : $("res-qfd");
+                 sub === "amfe" ? $("res-amfe") : $("res-ishikawa");
 
     if (sub === "pds") {
       var texto = $("pds-texto").value;
-      if (!texto.trim()) { target.innerHTML = '<div style="color:#f87171;">Escribe algo primero.</div>'; return; }
+      if (!texto.trim()) { target.innerHTML = '<div style="color:var(--bad);">Escribe algo primero.</div>'; return; }
 
-      fetch("/demo/diseno/calcular", {
+      fetch(API_BASE + "/diseno/calcular", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ sub: "pds", texto: texto }),
@@ -104,15 +289,15 @@
             '</tr></thead><tbody>';
           (r.requisitos || []).forEach(function (req) {
             html += '<tr>' +
-              '<td>' + req.id + '</td>' +
-              '<td>' + req.tipo + '</td>' +
-              '<td>' + req.descripcion + '</td>' +
+              '<td>' + esc(req.id) + '</td>' +
+              '<td>' + esc(req.tipo) + '</td>' +
+              '<td>' + esc(req.descripcion) + '</td>' +
               '</tr>';
           });
           html += '</tbody></table>';
           target.innerHTML = html;
         })
-        .catch(function (e) { target.innerHTML = '<div style="color:#f87171;">Error: ' + e.message + '</div>'; });
+        .catch(function (e) { target.innerHTML = '<div style="color:var(--bad);">Error: ' + esc(e.message) + '</div>'; });
     } else if (sub === "amfe") {
       var filas = [];
       $("filas-amfe").querySelectorAll("tr").forEach(function (tr) {
@@ -127,9 +312,9 @@
           });
         }
       });
-      if (filas.length === 0) { target.innerHTML = '<div style="color:#f87171;">Añade al menos una fila.</div>'; return; }
+      if (filas.length === 0) { target.innerHTML = '<div style="color:var(--bad);">Añade al menos una fila.</div>'; return; }
 
-      fetch("/demo/diseno/calcular", {
+      fetch(API_BASE + "/diseno/calcular", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ sub: "amfe", filas: filas }),
@@ -145,84 +330,53 @@
             var esMedia = f.sugerencia_sistema && f.sugerencia_sistema.includes("🟠");
             var cls = esUrgente ? "diseno-npr-urgente" : (esMedia ? "diseno-npr-media" : "diseno-npr-bajo");
             html += '<tr>' +
-              '<td>' + f.componente + '</td>' +
-              '<td>' + f.modo_fallo + '</td>' +
-              '<td style="text-align:center">' + f.severidad + '</td>' +
-              '<td style="text-align:center">' + f.ocurrencia + '</td>' +
-              '<td style="text-align:center">' + f.deteccion + '</td>' +
-              '<td style="text-align:center" class="' + cls + '">' + f.npr + '</td>' +
-              '<td>' + f.sugerencia_sistema + '</td>' +
+              '<td>' + esc(f.componente) + '</td>' +
+              '<td>' + esc(f.modo_fallo) + '</td>' +
+              '<td style="text-align:center">' + esc(f.severidad) + '</td>' +
+              '<td style="text-align:center">' + esc(f.ocurrencia) + '</td>' +
+              '<td style="text-align:center">' + esc(f.deteccion) + '</td>' +
+              '<td style="text-align:center" class="' + cls + '">' + esc(f.npr) + '</td>' +
+              '<td>' + esc(f.sugerencia_sistema) + '</td>' +
               '</tr>';
           });
           html += '</tbody></table>';
           target.innerHTML = html;
         })
-        .catch(function (e) { target.innerHTML = '<div style="color:#f87171;">Error: ' + e.message + '</div>'; });
+        .catch(function (e) { target.innerHTML = '<div style="color:var(--bad);">Error: ' + esc(e.message) + '</div>'; });
     } else if (sub === "ishikawa") {
       var categoria = $("ishikawa-categoria").value;
       var causa = $("ishikawa-causa").value;
-      if (!causa.trim()) { target.innerHTML = '<div style="color:#f87171;">Escribe la causa primero.</div>'; return; }
+      if (!causa.trim()) { target.innerHTML = '<div style="color:var(--bad);">Escribe la causa primero.</div>'; return; }
 
-      fetch("/demo/diseno/calcular", {
+      fetch(API_BASE + "/diseno/calcular", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ sub: "ishikawa", problema: causa, categoria: categoria }),
       })
         .then(function (res) { return res.json(); })
         .then(function (r) {
-          var html = '<div style="margin-bottom:10px;"><strong>Categoría:</strong> ' + (r.categoria || categoria) + '</div>' +
-            '<div style="margin-bottom:10px;"><strong>Causa evaluada:</strong> ' + r.causa + '</div>' +
-            '<div style="margin-top:8px"><strong>Resultado:</strong> ' + (r.resultado || "Causa registrada correctamente.") + '</div>';
+          var html = '<div style="margin-bottom:10px;"><strong>Categoría:</strong> ' + esc(r.categoria || categoria) + '</div>' +
+            '<div style="margin-bottom:10px;"><strong>Causa evaluada:</strong> ' + esc(r.causa || causa) + '</div>' +
+            '<div style="margin-top:8px"><strong>Resultado:</strong> ' + esc(r.resultado || "Causa registrada correctamente.") + '</div>';
           target.innerHTML = html;
         })
-        .catch(function (e) { target.innerHTML = '<div style="color:#f87171;">Error: ' + e.message + '</div>'; });
-    } else if (sub === "qfd") {
-      // Leer requisitos del textarea
-      var reqRaw = $("qfd-requisitos").value;
-      var tecRaw = $("qfd-tecnicas").value;
-      var requisitos = [];
-      var tecnicas = [];
-      reqRaw.split("\n").forEach(function (line) {
-        var p = line.split(",").map(function (s) { return s.trim(); });
-        if (p.length >= 1 && p[0]) { requisitos.push({ nombre: p[0], importancia: parseFloat(p[1]) || 1 }); }
-      });
-      tecRaw.split("\n").forEach(function (line) {
-        if (line.trim()) { tecnicas.push({ nombre: line.trim() }); }
-      });
-      // Construir matriz de ceros (requisitos x técnicas)
-      var matriz = [];
-      for (var i = 0; i < requisitos.length; i++) {
-        var fila = [];
-        for (var j = 0; j < tecnicas.length; j++) { fila.push(0); }
-        matriz.push(fila);
-      }
-
-      if (requisitos.length === 0 || tecnicas.length === 0) { target.innerHTML = '<div style="color:#f87171;">Añade requisitos y técnicas primero.</div>'; return; }
-
-      fetch("/demo/diseno/calcular", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sub: "qfd", requisitos: requisitos, tecnicas: tecnicas, matriz: matriz }),
-      })
-        .then(function (res) { return res.json(); })
-        .then(function (r) {
-          var html = '<div style="margin-bottom:10px;"><strong>Resultados QFD:</strong></div><table class="diseno-table">' +
-            '<thead><tr><th>Requisito</th><th>Importancia</th><th>Puntuación absoluta</th></tr></thead><tbody>';
-          (r.filas || []).forEach(function (f) {
-            html += '<tr><td>' + f.requisito + '</td><td style="text-align:center">' + f.importancia + '</td><td style="text-align:center">' + f.puntuacion_absoluta + '</td></tr>';
-          });
-          html += '<tr><td><strong>Total</strong></td><td style="text-align:center"></td><td style="text-align:center"><strong>' + r.total + '</strong></td></tr></tbody></table>';
-          target.innerHTML = html;
-        })
-        .catch(function (e) { target.innerHTML = '<div style="color:#f87171;">Error: ' + e.message + '</div>'; });
+        .catch(function (e) { target.innerHTML = '<div style="color:var(--bad);">Error: ' + esc(e.message) + '</div>'; });
     }
   };
 
-  // Inicializar cabecera QFD al cargar
+  // Inicializar la matriz QFD al cargar
+  function initQFD() {
+    var body = $("qfd-matriz-body");
+    if (body) app.qfdRenderMatriz(window.app.qfdFilas);
+    // Permite abrir una pestaña concreta por URL: /demo/diseno?tab=qfd
+    try {
+      var tab = new URLSearchParams(window.location.search).get("tab");
+      if (tab && ["pds", "amfe", "ishikawa", "qfd"].indexOf(tab) !== -1) app.sub(tab);
+    } catch (e) { /* navegadores sin URLSearchParams */ }
+  }
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", function () { app.qfdRenderizarCabecera(); app.qfdRenderizarMatriz(); });
+    document.addEventListener("DOMContentLoaded", initQFD);
   } else {
-    app.qfdRenderizarCabecera();
-    app.qfdRenderizarMatriz();
+    initQFD();
   }
 })();

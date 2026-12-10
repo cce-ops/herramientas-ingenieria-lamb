@@ -30,6 +30,27 @@
   .diseno-ejemplo { color: var(--muted); font-size: 0.85rem; font-style: italic; margin-top: 4px; }
   .diseno-qfd-seccion { margin-top: 20px; }
   .diseno-qfd-btns { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+  .diseno-expander { border: 1px solid var(--border); border-radius: 10px; background: #f9fafb; padding: 10px 14px; margin-bottom: 16px; }
+  .diseno-expander summary { cursor: pointer; font-weight: 700; font-size: 13px; color: var(--text); }
+  .diseno-expander[open] summary { margin-bottom: 10px; }
+  .diseno-expander .diseno-info { background: transparent; border: none; padding: 0; margin: 0; }
+  .qfd-seccion-titulo { font-size: 15px; font-weight: 700; color: var(--text); margin: 18px 0 8px; }
+  .qfd-gestion { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; margin: 10px 0 6px; }
+  .qfd-box { border: 1px solid var(--border); border-radius: 10px; background: #fff; padding: 14px; }
+  .qfd-box-title { font-weight: 700; font-size: 13px; margin-bottom: 10px; color: var(--text); }
+  .qfd-box .diseno-label { font-size: 12px; font-weight: 600; }
+  .qfd-box .diseno-input, .qfd-box .diseno-select { margin-bottom: 10px; padding: 6px 8px; font-size: 13px; }
+  .qfd-box .diseno-btn { width: 100%; margin-right: 0; margin-bottom: 0; }
+  .qfd-matriz th { text-align: center; }
+  .qfd-matriz th:first-child, .qfd-matriz th:nth-child(2) { text-align: left; }
+  .qfd-matriz td { padding: 4px 6px; }
+  .qfd-celda { width: 100%; min-width: 70px; padding: 5px 6px; border: 1px solid #d1d5db; border-radius: 6px; background: #fff; color: var(--text); font-size: 12.5px; font-family: inherit; }
+  .qfd-celda-num { width: 72px; text-align: center; }
+  .qfd-celda-rel { width: 64px; text-align: center; }
+  .qfd-fila-borrar { background: none; border: none; color: var(--bad); cursor: pointer; font-size: 14px; padding: 2px 6px; }
+  .qfd-fila-borrar:hover { background: #fef2f2; border-radius: 6px; }
+  .qfd-anadir-fila { background: none; border: 1px dashed #cbd5e1; color: var(--primary); cursor: pointer; font-size: 12.5px; font-weight: 700; padding: 6px 12px; border-radius: 6px; width: 100%; margin-top: 6px; }
+  .qfd-anadir-fila:hover { background: #f0fdf4; border-color: var(--primary); }
   .hidden { display: none !important; }
 </style>
 {% endblock %}
@@ -120,31 +141,60 @@
 <!-- ============ QFD ============ -->
 <div id="sub-qfd" class="hidden">
   <div class="diseno-card">
-    <div style="font-size:13px;font-weight:700;margin-bottom:8px">Casa de la Calidad (QFD)</div>
+    <div style="font-size:13px;font-weight:700;margin-bottom:8px">🏠 Casa de la Calidad (QFD)</div>
+
+    <details class="diseno-expander">
+      <summary>ℹ️ ¿Cómo funciona este cálculo? (Caja Blanca)</summary>
+      <div class="diseno-info">
+        <ul>
+          <li><strong>Lo que hace el algoritmo matemáticamente:</strong></li>
+          <li><strong>Suma Producto:</strong> Por cada columna técnica (CÓMO), toma el valor de relación (0, 1, 3 o 9) y lo multiplica por la "Importancia" del QUÉ de esa fila. Luego suma toda la columna para obtener la <strong>Puntuación Absoluta</strong>.</li>
+          <li><strong>Proporción:</strong> El valor absoluto por sí solo no tiene un límite máximo (depende de cuántas filas añadas). Lo que importa es la prioridad. Por eso, el sistema suma todas las puntuaciones absolutas de todas las características técnicas para calcular qué <strong>Porcentaje de Importancia Relativa (%)</strong> representa cada una sobre el esfuerzo total del diseño.</li>
+        </ul>
+      </div>
+    </details>
+
     <p class="small">Construye tu matriz gestionando tus propias columnas (CÓMOs) y filas (QUÉs).</p>
 
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
-      <button class="diseno-btn diseno-btn-sm" onclick="app.qfdAnadirComo()" style="width:auto;">+ Añadir columna CÓMO</button>
-      <button class="diseno-btn diseno-btn-sm" onclick="app.qfdRenombrarComo()" style="width:auto;">Renombrar columna CÓMO</button>
-      <button class="diseno-btn diseno-btn-sm" onclick="app.qfdEliminarComo()" style="width:auto;">Eliminar columna CÓMO</button>
-    </div>
-    <div id="qfd-comos-lista" class="small" style="color:var(--muted);margin-bottom:12px;">Ninguna columna CÓMO definida aún.</div>
-
-    <div style="display:flex;gap:12px;margin-bottom:16px;">
-      <div style="flex:1;">
-        <label class="diseno-label">Requisitos (uno por línea: Nombre,Importancia)</label>
-        <textarea id="qfd-requisitos" class="diseno-textarea" rows="5" placeholder="Resistencia,5
-Peso,8"></textarea>
+    <div class="qfd-seccion-titulo">🛠️ 1. Gestión de Requisitos Técnicos (Columnas CÓMO)</div>
+    <div class="qfd-gestion">
+      <div class="qfd-box">
+        <div class="qfd-box-title">Añadir nuevo CÓMO</div>
+        <label class="diseno-label" for="qfd-nuevo-como">Nombre de la característica:</label>
+        <input id="qfd-nuevo-como" class="diseno-input" placeholder="Ej: Rugosidad (µm)">
+        <button class="diseno-btn" onclick="app.qfdAnadirComo()">➕ Añadir Columna</button>
       </div>
-      <div style="flex:1;">
-        <label class="diseno-label">Técnicas de diseño (una por línea)</label>
-        <textarea id="qfd-tecnicas" class="diseno-textarea" rows="5" placeholder="Acero
-Aluminio
-Compuesto"></textarea>
+      <div class="qfd-box">
+        <div class="qfd-box-title">Renombrar un CÓMO</div>
+        <label class="diseno-label" for="qfd-renombrar-sel">Columna a modificar:</label>
+        <select id="qfd-renombrar-sel" class="diseno-select"></select>
+        <label class="diseno-label" for="qfd-renombrar-nombre">Nuevo nombre:</label>
+        <input id="qfd-renombrar-nombre" class="diseno-input" placeholder="Ej: Nivel sonoro (dB)">
+        <button class="diseno-btn" onclick="app.qfdRenombrarComo()">✏️ Renombrar Columna</button>
+      </div>
+      <div class="qfd-box">
+        <div class="qfd-box-title">Eliminar un CÓMO</div>
+        <label class="diseno-label" for="qfd-eliminar-sel">Columna a borrar:</label>
+        <select id="qfd-eliminar-sel" class="diseno-select"></select>
+        <button class="diseno-btn" onclick="app.qfdEliminarComo()">🗑️ Eliminar Columna</button>
       </div>
     </div>
+    <div id="qfd-aviso" style="font-size:12.5px;margin:4px 0 0;"></div>
 
-    <button class="diseno-btn" onclick="app.calcDiseno('qfd')">Calcular puntuaciones</button>
+    <hr style="border:none;border-top:1px solid var(--border);margin:18px 0">
+
+    <div class="qfd-seccion-titulo">🟦 2. Cuerpo de la Matriz (Relaciones QUÉ - CÓMO)</div>
+    <p class="small">Puedes <strong>añadir nuevas filas (QUÉs)</strong> con el botón <strong>+ Añadir fila QUÉ</strong> en la parte inferior de la tabla. Valores de relación permitidos: <strong>9 = Fuerte</strong>, <strong>3 = Media</strong>, <strong>1 = Débil</strong> y <strong>0 = Ninguna</strong>.</p>
+    <div style="overflow-x:auto">
+      <table class="diseno-table qfd-matriz" id="qfd-matriz">
+        <thead id="qfd-matriz-head"></thead>
+        <tbody id="qfd-matriz-body"></tbody>
+      </table>
+    </div>
+    <button class="qfd-anadir-fila" onclick="app.qfdAnadirFila()">+ Añadir fila QUÉ</button>
+
+    <div class="qfd-seccion-titulo">📊 3. Resultados Técnicos (Base de la Casa)</div>
+    <button class="diseno-btn" onclick="app.qfdCalcular()">Verificar Cálculos QFD y Generar Top-5</button>
     <div id="res-qfd" class="diseno-result">—</div>
   </div>
 </div>
