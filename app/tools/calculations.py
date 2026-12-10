@@ -646,9 +646,11 @@ def calcular_amfe(filas: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Calcula NPR = Severidad × Ocurrencia × Detección para cada fila.
 
     Cada fila es un dict con claves: componente, modo_fallo, severidad, ocurrencia, deteccion.
-    Devuelve lista con NPR calculado y sugerencia según el comportamiento original:
-      - S >= 9 -> "🔴 Acción Urgente"
-      - S < 9  -> "🟠 Prioridad Media-Alta" (independientemente del NPR)
+    Devuelve lista con NPR calculado y sugerencia con la lógica del original:
+      - S >= 9                    -> "🔴 Acción Urgente (S alta)"
+      - S < 9 y NPR >= 100        -> "🟠 Prioridad Media-Alta"
+      - S < 9 y NPR < 50          -> "🟢 Riesgo Aceptable"
+      - resto                     -> "🟡 Revisión Normal"
     """
     resultado = []
     for f in filas:
@@ -658,9 +660,13 @@ def calcular_amfe(filas: list[dict[str, Any]]) -> list[dict[str, Any]]:
         npr = s * o * d
 
         if s >= 9:
-            sugerencia = "🔴 Acción Urgente"
-        else:
+            sugerencia = "🔴 Acción Urgente (S alta)"
+        elif npr >= 100:
             sugerencia = "🟠 Prioridad Media-Alta"
+        elif npr < 50:
+            sugerencia = "🟢 Riesgo Aceptable"
+        else:
+            sugerencia = "🟡 Revisión Normal"
 
         resultado.append({
             **f,

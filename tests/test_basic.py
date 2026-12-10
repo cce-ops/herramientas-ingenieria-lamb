@@ -52,7 +52,8 @@ def test_calculos_amfe():
     assert r[0]["npr"] == 7 * 4 * 6  # 168
     assert "Prioridad Media-Alta" in r[0]["sugerencia_sistema"]
     assert r[1]["npr"] == 8 * 5 * 6  # 240
-    assert "Acción Urgente" in r[1]["sugerencia_sistema"]  # S=8 < 9, no rojo
+    assert "Prioridad Media-Alta" in r[1]["sugerencia_sistema"]
+    assert "Acción Urgente" not in r[1]["sugerencia_sistema"]  # S=8 < 9, no rojo
 
 
 def test_calculos_qfd():
